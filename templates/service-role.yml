@@ -76,6 +76,7 @@ Resources:
                 "ec2:DescribeSecurityGroups",
                 "ec2:DescribeSubnets",
                 "ec2:DescribeVpcs",
+                "ec2:DescribeVpcEndpoints",
                 "ec2:CreateTags"
               ],
               "Resource": "*"
@@ -153,6 +154,15 @@ Resources:
             {
               "Effect": "Allow",
               "Action": [
+                "ec2:CreateVpcEndpoint",
+                "ec2:DeleteVpcEndpoints",
+                "ec2:ModifyVpcEndpoint"
+              ],
+              "Resource": "arn:aws:ec2:*:*:vpc-endpoint/*"
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
                 "iam:CreateInstanceProfile",
                 "iam:GetInstanceProfile",
                 "iam:AddRoleToInstanceProfile",
@@ -180,7 +190,11 @@ Resources:
                 "lambda:AddPermission",
                 "lambda:RemovePermission",
                 "lambda:DeleteFunction",
-                "lambda:InvokeFunction"
+                "lambda:InvokeFunction",
+                "lambda:TagResource",
+                "lambda:UpdateFunctionConfiguration",
+                "lambda:UpdateFunctionCode",
+                "lambda:ListTags"
               ],
               "Resource": "arn:aws:lambda:*:*:function:*"
             },
@@ -189,7 +203,9 @@ Resources:
               "Action": [
                 "logs:CreateLogGroup",
                 "logs:PutRetentionPolicy",
-                "logs:DeleteLogGroup"
+                "logs:DeleteLogGroup",
+                "logs:TagResource",
+                "logs:ListTagsForResource"
               ],
               "Resource": "arn:aws:logs:*:*:log-group:*"
             },
@@ -201,7 +217,12 @@ Resources:
                 "s3:PutBucketAcl",
                 "s3:PutBucketLogging",
                 "s3:PutBucketTagging",
-                "s3:PutBucketVersioning"
+                "s3:PutBucketVersioning",
+                "s3:PutEncryptionConfiguration",
+                "s3:PutBucketPolicy",
+                "s3:GetBucketPolicy",
+                "s3:DeleteBucketPolicy",
+                "s3:PutBucketPublicAccessBlock"
               ],
               "Resource": "arn:aws:s3:::*"
             },
@@ -209,8 +230,12 @@ Resources:
               "Effect": "Allow",
               "Action": [
                 "ssm:GetParameter",
+                "ssm:GetParameters",
                 "ssm:PutParameter",
-                "ssm:DeleteParameter"
+                "ssm:DeleteParameter",
+                "ssm:AddTagsToResource",
+                "ssm:ListTagsForResource",
+                "ssm:RemoveTagsFromResource"
               ],
               "Resource": "arn:aws:ssm:*:*:parameter/*"
             },
@@ -271,13 +296,16 @@ Resources:
                 "autoscaling:DescribeScalingProcessTypes",
                 "autoscaling:DescribeScheduledActions",
                 "autoscaling:DescribeAutoScalingGroups",
+                "autoscaling:DescribeAutoScalingInstances",
                 "autoscaling:DescribeLifecycleHooks",
                 "autoscaling:SetDesiredCapacity",
+                "autoscaling:SetInstanceHealth",
                 "autoscaling:PutLifecycleHook",
                 "autoscaling:DeleteLifecycleHook",
                 "autoscaling:SetInstanceProtection",
                 "autoscaling:CreateAutoScalingGroup",
                 "autoscaling:EnableMetricsCollection",
+                "autoscaling:DisableMetricsCollection",
                 "autoscaling:UpdateAutoScalingGroup",
                 "autoscaling:DeleteAutoScalingGroup",
                 "autoscaling:PutScalingPolicy",
@@ -288,7 +316,8 @@ Resources:
                 "autoscaling:PutWarmPool",
                 "autoscaling:DeleteWarmPool",
                 "autoscaling:TerminateInstanceInAutoScalingGroup",
-                "autoscaling:AttachInstances"
+                "autoscaling:AttachInstances",
+                "autoscaling:DisableMetricsCollection"
               ],
               "Resource": "*"
             },

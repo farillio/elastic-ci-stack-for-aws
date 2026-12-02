@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Copies an AMI to all other regions and outputs a build/mappings.yml file
-# Local Usage: .buildkite/steps/copy.sh <linux_ami_id> <windows_ami_id>
+# Local Usage: .buildkite/steps/copy.sh <linux_ami_id> <windows_ami_id> [<ubuntu2404_ami_id> [<windows2025_ami_id>]]
 
 copy_ami_to_region() {
   local source_image_id="$1"
@@ -11,11 +11,12 @@ copy_ami_to_region() {
   local destination_image_name="$4"
 
   aws ec2 copy-image \
+    --copy-image-tags \
     --source-image-id "$source_image_id" \
     --source-region "$source_region" \
     --name "$destination_image_name" \
     --region "$destination_image_region" \
-    --query "ImageId" \
+    --query ImageId \
     --output text
 }
 
@@ -25,7 +26,7 @@ wait_for_ami_to_be_available() {
   local image_state
 
   while true; do
-    image_state=$(aws ec2 describe-images --region "$region" --image-ids "$image_id" --output text --query 'Images[*].State');
+    image_state=$(aws ec2 describe-images --region "$region" --image-ids "$image_id" --output text --query 'Images[*].State')
     echo "$image_id ($region) is $image_state"
 
     if [[ "$image_state" == "available" ]]; then
@@ -43,10 +44,10 @@ get_image_name() {
   local region="$2"
 
   aws ec2 describe-images \
-  --image-ids "$image_id" \
-  --output text \
-  --region "$region" \
-  --query 'Images[*].Name'
+    --image-ids "$image_id" \
+    --output text \
+    --region "$region" \
+    --query 'Images[*].Name'
 }
 
 make_ami_public() {
@@ -56,14 +57,28 @@ make_ami_public() {
   aws ec2 modify-image-attribute \
     --region "$region" \
     --image-id "$image_id" \
-    --launch-permission "{\"Add\": [{\"Group\":\"all\"}]}"
+    --launch-permission '{"Add": [{"Group": "all"}]}'
 }
 
-if [[ -z "${BUILDKITE_AWS_STACK_BUCKET}" ]] ; then
+tag-ami() {
+  local image_id="$1"
+  local region="$2"
+  local tag_key="$3"
+  local tag_value="$4"
+
+  aws ec2 create-tags \
+    --region "$region" \
+    --resources "$image_id" \
+    --tags "Key=$tag_key,Value=$tag_value"
+}
+
+if [[ -z "${BUILDKITE_AWS_STACK_BUCKET}" ]]; then
   echo "Must set an s3 bucket in BUILDKITE_AWS_STACK_BUCKET for temporary files"
   exit 1
 fi
 
+# to ensure old images are garbage collected, the list of regions should
+# match .buildkite/pipeline.cleanamis.yaml
 ALL_REGIONS=(
   us-east-1
   us-east-2
@@ -83,7 +98,7 @@ ALL_REGIONS=(
   eu-south-1
   eu-west-3
   eu-north-1
-  me-south-1
+  # me-south-1 – me-south-1 and me-central-1 are now (March 24, 2026) affected by military conflicts in the Middle East. me-south-1 is affected by the drone attack – https://web.archive.org/web/20260324134102/https://www.heise.de/en/news/AWS-New-disruptions-at-data-centers-in-Bahrain-after-drone-activity-11222079.html. Check https://status.aws.amazon.com/rss/multipleservices-me-south-1.rss for the current status.
   sa-east-1
 )
 
@@ -94,51 +109,100 @@ IMAGES=(
 linux_amd64_source_image_id="${1:-}"
 linux_arm64_source_image_id="${1:-}"
 windows_amd64_source_image_id="${2:-}"
+ubuntu2404_amd64_source_image_id="${3:-}"
+ubuntu2404_arm64_source_image_id="${3:-}"
+windows2025_amd64_source_image_id="${4:-}"
 
 source_region="${AWS_REGION}"
 mapping_file="build/mappings.yml"
 
 # Read the source images from meta-data if no arguments are provided
-if [ $# -eq 0 ] ; then
-    linux_amd64_source_image_id=$(buildkite-agent meta-data get "linux_amd64_image_id")
-    linux_arm64_source_image_id=$(buildkite-agent meta-data get "linux_arm64_image_id")
-    windows_amd64_source_image_id=$(buildkite-agent meta-data get "windows_amd64_image_id")
+if [ $# -eq 0 ]; then
+  linux_amd64_source_image_id=$(buildkite-agent meta-data get "linux_amd64_image_id")
+  linux_arm64_source_image_id=$(buildkite-agent meta-data get "linux_arm64_image_id")
+  windows_amd64_source_image_id=$(buildkite-agent meta-data get "windows_amd64_image_id")
+  ubuntu2404_amd64_source_image_id=$(buildkite-agent meta-data get "ubuntu2404_amd64_image_id")
+  ubuntu2404_arm64_source_image_id=$(buildkite-agent meta-data get "ubuntu2404_arm64_image_id")
+  windows2025_amd64_source_image_id=$(buildkite-agent meta-data get "windows2025_amd64_image_id")
 fi
 
-# If we're not on the master branch or a tag build skip the copy
-if [[ $BUILDKITE_BRANCH != "master" ]] && [[ "$BUILDKITE_TAG" != "$BUILDKITE_BRANCH" ]] ; then
-  echo "--- Skipping AMI copy on non-master/tag branch " >&2
+# If we're not on the main branch or a tag build skip the copy
+if [[ $BUILDKITE_BRANCH != main && $BUILDKITE_TAG != "$BUILDKITE_BRANCH" && ${COPY_TO_ALL_REGIONS:-false} != true ]]; then
+  echo "--- Skipping AMI copy on non-main/tag branch " >&2
   mkdir -p "$(dirname "$mapping_file")"
-  cat << EOF > "$mapping_file"
+  cat <<EOF >"$mapping_file"
 Mappings:
   AWSRegion2AMI:
-    ${AWS_REGION} : { linuxamd64: $linux_amd64_source_image_id, linuxarm64: $linux_arm64_source_image_id, windows: $windows_amd64_source_image_id }
+    ${AWS_REGION} : { linuxamd64: $linux_amd64_source_image_id, linuxarm64: $linux_arm64_source_image_id, windows: $windows_amd64_source_image_id, ubuntu2404amd64: $ubuntu2404_amd64_source_image_id, ubuntu2404arm64: $ubuntu2404_arm64_source_image_id, windows2025: ${windows2025_amd64_source_image_id:-''} }
 EOF
   exit 0
 fi
 
-s3_mappings_cache=$(printf "s3://%s/mappings-%s-%s-%s-%s.yml" \
+echo "--- Tagging AMIs as released"
+if [[ $BUILDKITE_BRANCH == main || $BUILDKITE_TAG == "$BUILDKITE_BRANCH" || ${TAG_IS_RELEASED:-false} == true ]]; then
+  tag-ami "$linux_amd64_source_image_id" "$source_region" IsReleased true
+  tag-ami "$linux_arm64_source_image_id" "$source_region" IsReleased true
+  tag-ami "$windows_amd64_source_image_id" "$source_region" IsReleased true
+  tag-ami "$ubuntu2404_amd64_source_image_id" "$source_region" IsReleased true
+  tag-ami "$ubuntu2404_arm64_source_image_id" "$source_region" IsReleased true
+  if [[ -n "$windows2025_amd64_source_image_id" ]]; then
+    tag-ami "$windows2025_amd64_source_image_id" "$source_region" IsReleased true
+  fi
+fi
+
+echo "--- Tagging elastic ci stack release version"
+echo "Note: the same AMI may be used in multiple versions of the elastic stack,"
+echo "so we can't use the same tag key for each version."
+echo
+echo "These tags are generally useful metadata, but they're also used to prevent"
+echo "AMIs for released versions from being garbage collected by our clean up scripts"
+if [[ $BUILDKITE_TAG == "$BUILDKITE_BRANCH" || ${TAG_VERSION:-false} == true ]]; then
+  tag-ami "$linux_amd64_source_image_id" "$source_region" "Version:${BUILDKITE_TAG}" true
+  tag-ami "$linux_arm64_source_image_id" "$source_region" "Version:${BUILDKITE_TAG}" true
+  tag-ami "$windows_amd64_source_image_id" "$source_region" "Version:${BUILDKITE_TAG}" true
+  tag-ami "$ubuntu2404_amd64_source_image_id" "$source_region" "Version:${BUILDKITE_TAG}" true
+  tag-ami "$ubuntu2404_arm64_source_image_id" "$source_region" "Version:${BUILDKITE_TAG}" true
+  if [[ -n "$windows2025_amd64_source_image_id" ]]; then
+    tag-ami "$windows2025_amd64_source_image_id" "$source_region" "Version:${BUILDKITE_TAG}" true
+  fi
+fi
+
+echo "--- Checking if there is a previously copy in the cache bucket"
+# Local calls without a 2025 AMI can still reuse the five-image cache key.
+s3_mappings_cache=$(printf "s3://%s/mappings-%s-%s-%s-%s-%s%s-%s.yml" \
   "${BUILDKITE_AWS_STACK_BUCKET}" \
   "${linux_amd64_source_image_id}" \
   "${linux_arm64_source_image_id}" \
   "${windows_amd64_source_image_id}" \
+  "${ubuntu2404_amd64_source_image_id}" \
+  "${ubuntu2404_arm64_source_image_id}" \
+  "${windows2025_amd64_source_image_id:+-$windows2025_amd64_source_image_id}" \
   "${BUILDKITE_BRANCH}")
 
-# Check if there is a previously copy in the cache bucket
-if aws s3 cp "${s3_mappings_cache}" "$mapping_file" ; then
+if aws s3 cp "${s3_mappings_cache}" "$mapping_file"; then
+  # A mapping cached before the windows2025 key existed lacks it, and the
+  # template looks the key up in every region. Add it empty.
+  sed "/windows2025:/! s/ }\$/, windows2025: '' }/" "$mapping_file" >"$mapping_file.tmp"
+  mv "$mapping_file.tmp" "$mapping_file"
   echo "--- Skipping AMI copy, was previously copied"
   exit 0
 fi
+
+echo "--- Copying images to other regions"
 
 # Get the image names to copy to other regions
 linux_amd64_source_image_name=$(get_image_name "$linux_amd64_source_image_id" "$source_region")
 linux_arm64_source_image_name=$(get_image_name "$linux_arm64_source_image_id" "$source_region")
 windows_amd64_source_image_name=$(get_image_name "$windows_amd64_source_image_id" "$source_region")
+ubuntu2404_amd64_source_image_name=$(get_image_name "$ubuntu2404_amd64_source_image_id" "$source_region")
+ubuntu2404_arm64_source_image_name=$(get_image_name "$ubuntu2404_arm64_source_image_id" "$source_region")
+if [[ -n "$windows2025_amd64_source_image_id" ]]; then
+  windows2025_amd64_source_image_name=$(get_image_name "$windows2025_amd64_source_image_id" "$source_region")
+fi
 
 # Copy to all other regions
-# shellcheck disable=SC2048
-for region in ${ALL_REGIONS[*]}; do
-  if [[ $region != "$source_region" ]] ; then
+for region in "${ALL_REGIONS[@]}"; do
+  if [[ $region != "$source_region" ]]; then
     echo "--- :linux: Copying Linux AMD64 $linux_amd64_source_image_id to $region" >&2
     IMAGES+=("$(copy_ami_to_region "$linux_amd64_source_image_id" "$source_region" "$region" "${linux_amd64_source_image_name}-${region}")")
 
@@ -147,29 +211,45 @@ for region in ${ALL_REGIONS[*]}; do
 
     echo "--- :windows: Copying Windows AMD64 $windows_amd64_source_image_id to $region" >&2
     IMAGES+=("$(copy_ami_to_region "$windows_amd64_source_image_id" "$source_region" "$region" "${windows_amd64_source_image_name}-${region}")")
+
+    echo "--- :ubuntu: Copying Ubuntu AMD64 $ubuntu2404_amd64_source_image_id to $region" >&2
+    IMAGES+=("$(copy_ami_to_region "$ubuntu2404_amd64_source_image_id" "$source_region" "$region" "${ubuntu2404_amd64_source_image_name}-${region}")")
+
+    echo "--- :ubuntu: Copying Ubuntu ARM64 $ubuntu2404_arm64_source_image_id to $region" >&2
+    IMAGES+=("$(copy_ami_to_region "$ubuntu2404_arm64_source_image_id" "$source_region" "$region" "${ubuntu2404_arm64_source_image_name}-${region}")")
+
+    # Each region takes six IMAGES slots; the Windows 2025 slot is empty when it was not built
+    if [[ -n "$windows2025_amd64_source_image_id" ]]; then
+      echo "--- :windows: Copying Windows 2025 AMD64 $windows2025_amd64_source_image_id to $region" >&2
+      IMAGES+=("$(copy_ami_to_region "$windows2025_amd64_source_image_id" "$source_region" "$region" "${windows2025_amd64_source_image_name}-${region}")")
+    else
+      IMAGES+=("")
+    fi
   else
-    IMAGES+=("$linux_amd64_source_image_id" "$linux_arm64_source_image_id" "$windows_amd64_source_image_id")
+    IMAGES+=("$linux_amd64_source_image_id" "$linux_arm64_source_image_id" "$windows_amd64_source_image_id" "$ubuntu2404_amd64_source_image_id" "$ubuntu2404_arm64_source_image_id" "$windows2025_amd64_source_image_id")
   fi
 done
 
 # Write yaml preamble
 mkdir -p "$(dirname "$mapping_file")"
-cat << EOF > "$mapping_file"
+cat <<EOF >"$mapping_file"
 Mappings:
   AWSRegion2AMI:
 EOF
 
-echo "--- Waiting for AMIs to become available"  >&2
-# shellcheck disable=SC2048
-for region in ${ALL_REGIONS[*]}; do
+echo "--- Waiting for AMIs to become available" >&2
+for region in "${ALL_REGIONS[@]}"; do
   linux_amd64_image_id="${IMAGES[0]}"
   linux_arm64_image_id="${IMAGES[1]}"
   windows_amd64_image_id="${IMAGES[2]}"
+  ubuntu2404_amd64_image_id="${IMAGES[3]}"
+  ubuntu2404_arm64_image_id="${IMAGES[4]}"
+  windows2025_amd64_image_id="${IMAGES[5]}"
 
   wait_for_ami_to_be_available "$linux_amd64_image_id" "$region" >&2
 
   # Make the linux AMI public if it's not the source image
-  if [[ $linux_amd64_image_id != "$linux_amd64_source_image_id" ]] ; then
+  if [[ $linux_amd64_image_id != "$linux_amd64_source_image_id" ]]; then
     echo ":linux: Making Linux AMD64 ${linux_amd64_image_id} public" >&2
     make_ami_public "$linux_amd64_image_id" "$region"
   fi
@@ -177,7 +257,7 @@ for region in ${ALL_REGIONS[*]}; do
   wait_for_ami_to_be_available "$linux_arm64_image_id" "$region" >&2
 
   # Make the linux ARM AMI public if it's not the source image
-  if [[ $linux_arm64_image_id != "$linux_arm64_source_image_id" ]] ; then
+  if [[ $linux_arm64_image_id != "$linux_arm64_source_image_id" ]]; then
     echo ":linux: Making Linux ARM64 ${linux_arm64_image_id} public" >&2
     make_ami_public "$linux_arm64_image_id" "$region"
   fi
@@ -185,16 +265,42 @@ for region in ${ALL_REGIONS[*]}; do
   wait_for_ami_to_be_available "$windows_amd64_image_id" "$region" >&2
 
   # Make the windows AMI public if it's not the source image
-  if [[ $windows_amd64_image_id != "$windows_amd64_source_image_id" ]] ; then
+  if [[ $windows_amd64_image_id != "$windows_amd64_source_image_id" ]]; then
     echo ":windows: Making Windows AMD64 ${windows_amd64_image_id} public" >&2
     make_ami_public "$windows_amd64_image_id" "$region"
   fi
 
+  wait_for_ami_to_be_available "$ubuntu2404_amd64_image_id" "$region" >&2
+
+  # Make the ubuntu AMI public if it's not the source image
+  if [[ $ubuntu2404_amd64_image_id != "$ubuntu2404_amd64_source_image_id" ]]; then
+    echo ":ubuntu: Making Ubuntu AMD64 ${ubuntu2404_amd64_image_id} public" >&2
+    make_ami_public "$ubuntu2404_amd64_image_id" "$region"
+  fi
+
+  wait_for_ami_to_be_available "$ubuntu2404_arm64_image_id" "$region" >&2
+
+  # Make the ubuntu ARM AMI public if it's not the source image
+  if [[ $ubuntu2404_arm64_image_id != "$ubuntu2404_arm64_source_image_id" ]]; then
+    echo ":ubuntu: Making Ubuntu ARM64 ${ubuntu2404_arm64_image_id} public" >&2
+    make_ami_public "$ubuntu2404_arm64_image_id" "$region"
+  fi
+
+  if [[ -n "$windows2025_amd64_image_id" ]]; then
+    wait_for_ami_to_be_available "$windows2025_amd64_image_id" "$region" >&2
+
+    # Make the windows 2025 AMI public if it's not the source image
+    if [[ $windows2025_amd64_image_id != "$windows2025_amd64_source_image_id" ]]; then
+      echo ":windows: Making Windows 2025 AMD64 ${windows2025_amd64_image_id} public" >&2
+      make_ami_public "$windows2025_amd64_image_id" "$region"
+    fi
+  fi
+
   # Write yaml to file
-  echo "    $region : { linuxamd64: $linux_amd64_image_id, linuxarm64: $linux_arm64_image_id, windows: $windows_amd64_image_id }"  >> "$mapping_file"
+  echo "    $region : { linuxamd64: $linux_amd64_image_id, linuxarm64: $linux_arm64_image_id, windows: $windows_amd64_image_id, ubuntu2404amd64: $ubuntu2404_amd64_image_id, ubuntu2404arm64: $ubuntu2404_arm64_image_id, windows2025: ${windows2025_amd64_image_id:-''} }" >>"$mapping_file"
 
   # Shift off the processed images
-  IMAGES=("${IMAGES[@]:3}")
+  IMAGES=("${IMAGES[@]:6}")
 done
 
 echo "--- Uploading mapping to s3 cache"

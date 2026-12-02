@@ -1,0 +1,31 @@
+[Unit]
+Description=Buildkite Agent
+Documentation=https://buildkite.com/agent
+After=syslog.target
+After=network.target
+After=docker.service
+FailureAction=poweroff-force
+
+[Service]
+Type=simple
+User=buildkite-agent
+Environment="HOME=/var/lib/buildkite-agent"
+Environment="PATH=/usr/local/bin:/usr/bin"
+Environment="USER=buildkite-agent"
+Environment="TMPDIR=/var/tmp"
+# The =- (rather than just = ) in the line below means that systemd won't complain if it can't find the file
+EnvironmentFile=-/var/lib/buildkite-agent/env
+ExecStart=/usr/bin/buildkite-agent start
+ExecStopPost=/usr/local/bin/terminate-instance
+Restart=no
+WatchdogSec=180s
+WatchdogSignal=SIGKILL
+TimeoutAbortSec=10s
+TimeoutStartSec=10
+# Allow running jobs to finish during graceful shutdown.
+TimeoutStopSec=0
+KillMode=process
+OOMPolicy=kill
+
+[Install]
+WantedBy=multi-user.target

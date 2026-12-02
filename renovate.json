@@ -1,0 +1,284 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "baseBranchPatterns": [
+    "main",
+    "v6"
+  ],
+  "schedule": [
+    "monthly"
+  ],
+  "git-submodules": {
+    "enabled": true
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^\\.buildkite/steps/lint\\.sh$"
+      ],
+      "matchStrings": [
+        "koalaman/shellcheck:(?<currentValue>v\\d+\\.\\d+\\.\\d+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "koalaman/shellcheck"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/linux/stack/scripts/install-buildkite-agent\\.sh$",
+        "^packer/windows/stack/scripts/install-buildkite-agent\\.ps1$"
+      ],
+      "matchStrings": [
+        "AGENT_VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\"",
+        "\\$AGENT_VERSION = \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "buildkite/agent",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/linux/base/scripts/versions\\.sh$",
+        "^packer/windows/base/scripts/versions\\.ps1$"
+      ],
+      "matchStrings": [
+        "export SESSION_MANAGER_PLUGIN_VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+\\.\\d+)\"",
+        "\\$SESSION_MANAGER_PLUGIN_VERSION = \"(?<currentValue>\\d+\\.\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "aws/session-manager-plugin",
+      "versioningTemplate": "loose"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/linux/base/scripts/versions\\.sh$",
+        "^packer/windows/base/scripts/versions\\.ps1$"
+      ],
+      "matchStrings": [
+        "export AWS_CLI_LINUX_VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\"",
+        "\\$AWS_CLI_WINDOWS_VERSION = \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "aws/aws-cli",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/linux/base/scripts/versions\\.sh$"
+      ],
+      "matchStrings": [
+        "export GIT_LFS_VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "git-lfs/git-lfs",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/windows/base/scripts/versions\\.ps1$"
+      ],
+      "matchStrings": [
+        "\\$GIT_VERSION = \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "git-for-windows/git",
+      "extractVersionTemplate": "^v?(?<version>\\d+\\.\\d+\\.\\d+)",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/linux/base/scripts/versions\\.sh$"
+      ],
+      "matchStrings": [
+        "export GOSS_VERSION=\"v(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "goss-org/goss",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/linux/base/scripts/versions\\.sh$",
+        "^packer/windows/base/scripts/versions\\.ps1$"
+      ],
+      "matchStrings": [
+        "export DOCKER_COMPOSE_V2_VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\"",
+        "\\$docker_compose_version = \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "docker/compose",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/linux/base/scripts/versions\\.sh$"
+      ],
+      "matchStrings": [
+        "export DOCKER_BUILDX_VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "docker/buildx",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/linux/base/scripts/versions\\.sh$"
+      ],
+      "matchStrings": [
+        "export DOCKER_BINFMT_IMAGE=\"tonistiigi/binfmt:(?<currentValue>qemu-v[^@]+)@(?<currentDigest>sha256:[a-f0-9]+)\""
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "tonistiigi/binfmt",
+      "versioningTemplate": "regex:^qemu-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<build>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/linux/base/scripts/versions\\.sh$",
+        "^packer/windows/base/scripts/versions\\.ps1$"
+      ],
+      "matchStrings": [
+        "export LIFECYCLED_VERSION=\"v(?<currentValue>\\d+\\.\\d+\\.\\d+)\"",
+        "\\$lifecycled_version = \"v(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "buildkite/lifecycled",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^packer/linux/base/scripts/versions\\.sh$",
+        "^packer/windows/base/scripts/versions\\.ps1$"
+      ],
+      "matchStrings": [
+        "export S3_SECRETS_HELPER_VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\"",
+        "\\$S3_SECRETS_HELPER_VERSION = \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "buildkite/elastic-ci-stack-s3-secrets-hooks",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": [
+        "^templates/aws-stack\\.yml$"
+      ],
+      "matchStrings": [
+        "SemanticVersion: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "buildkite/buildkite-agent-scaler",
+      "extractVersionTemplate": "^v?(?<version>.*)$",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": [
+        "buildkite/agent"
+      ],
+      "schedule": [
+        "at any time"
+      ],
+      "commitMessageTopic": "buildkite-agent",
+      "commitMessageExtra": "to v{{newVersion}}",
+      "semanticCommitType": "chore",
+      "labels": [
+        "dependencies",
+        "buildkite-agent"
+      ]
+    },
+    {
+      "matchPackageNames": [
+        "aws/session-manager-plugin"
+      ],
+      "commitMessageTopic": "session-manager-plugin",
+      "commitMessageExtra": "to v{{newVersion}}",
+      "semanticCommitType": "chore",
+      "labels": [
+        "dependencies",
+        "aws-tools"
+      ]
+    },
+    {
+      "matchPackageNames": [
+        "aws/aws-cli"
+      ],
+      "allowedVersions": "^2",
+      "commitMessageTopic": "aws-cli",
+      "commitMessageExtra": "to v{{newVersion}}",
+      "semanticCommitType": "chore",
+      "labels": [
+        "dependencies",
+        "aws-tools"
+      ]
+    },
+    {
+      "matchPackageNames": [
+        "git-lfs/git-lfs",
+        "git-for-windows/git",
+        "goss-org/goss",
+        "docker/compose",
+        "docker/buildx",
+        "tonistiigi/binfmt",
+        "buildkite/lifecycled",
+        "buildkite/elastic-ci-stack-s3-secrets-hooks",
+        "buildkite/buildkite-agent-scaler"
+      ],
+      "commitMessageTopic": "{{depName}}",
+      "commitMessageExtra": "to v{{newVersion}}",
+      "semanticCommitType": "chore",
+      "labels": [
+        "dependencies",
+        "tools"
+      ]
+    },
+    {
+      "matchPackageNames": [
+        "tonistiigi/binfmt"
+      ],
+      "commitMessageExtra": "to {{newVersion}}"
+    },
+    {
+      "description": "Global stable releases configuration",
+      "matchManagers": ["custom.regex"],
+      "ignoreUnstable": true,
+      "respectLatest": true
+    },
+    {
+      "matchManagers": ["git-submodules"],
+      "matchDepNames": ["plugins/secrets"],
+      "groupName": "s3-secrets",
+      "separateMajorMinor": false
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["buildkite/elastic-ci-stack-s3-secrets-hooks"],
+      "groupName": "s3-secrets",
+      "separateMajorMinor": false
+    },
+    {
+      "description": "v6 only tracks Buildkite Agent v3 releases",
+      "matchBaseBranches": ["v6"],
+      "matchPackageNames": ["!buildkite/agent"],
+      "enabled": false
+    },
+    {
+      "matchBaseBranches": ["v6"],
+      "matchPackageNames": ["buildkite/agent"],
+      "allowedVersions": "^3"
+    }
+  ]
+}
